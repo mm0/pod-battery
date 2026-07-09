@@ -1,0 +1,90 @@
+# Pod Battery
+
+A macOS app that passively monitors AirPods battery health over time. Runs in the menu bar and silently records battery levels whenever your AirPods are connected, building up a picture of how drain rate and charge performance change across firmware updates and months of use.
+
+## Features
+
+- **Passive monitoring** — records battery every 30 s automatically while connected; no setup needed
+- **Health trend charts** — drain rate per session over time, with a personal-best reference line
+- **Drain tests** — controlled runtime tests using a continuous tone to keep the audio session active
+- **Charge cycle tracking** — measures charge time via one-pod-in-case (real-time) or inferred from reconnect delta
+- **Firmware history** — tracks each firmware version with first-seen date
+- **Export** — full JSON/CSV backup, or anonymised community stats (no personal identifiers)
+- **Menu bar** — lives in the menu bar; closing the window doesn't stop monitoring
+
+## Requirements
+
+- macOS 14 (Sonoma) or later
+- AirPods paired via Bluetooth
+
+## Building from source
+
+```bash
+git clone https://github.com/mm0/pod-battery
+cd pod-battery
+xcodebuild -project PodBattery.xcodeproj -scheme PodBattery -configuration Debug build
+```
+
+Or open `PodBattery.xcodeproj` in Xcode and press ▶.
+
+## Releasing
+
+### One-time signing setup
+
+Create a self-signed code-signing certificate so the app doesn't re-prompt for Bluetooth permission on every build:
+
+1. Open **Keychain Access**
+2. Menu → **Certificate Assistant → Create a Certificate…**
+3. Name: `Pod Battery Developer`
+4. Identity type: **Self Signed Root**
+5. Certificate type: **Code Signing**
+6. Click **Create**
+
+### Local release
+
+```bash
+./release.sh            # build, sign, and zip
+./release.sh --publish  # also create a GitHub release (requires gh CLI)
+```
+
+Output: `PodBattery-v1.0.zip`
+
+### GitHub Actions (automated)
+
+Releases are built automatically when you push a version tag. Required one-time setup:
+
+**Export your certificate:**
+```bash
+# In Keychain Access: right-click "Pod Battery Developer" → Export → save as cert.p12
+base64 -i cert.p12 | pbcopy   # copies base64-encoded cert to clipboard
+```
+
+**Add secrets** in repo Settings → Secrets and Variables → Actions:
+
+| Secret | Value |
+|--------|-------|
+| `SIGNING_CERT_P12` | paste the base64 output from above |
+| `SIGNING_CERT_PASSWORD` | the password you set when exporting |
+
+**Trigger a release:**
+```bash
+git tag v1.0 && git push origin v1.0
+```
+
+The action builds on macOS 15, signs, zips, and attaches the artifact to a GitHub release with auto-generated notes.
+
+### User installation note
+
+Because the certificate is self-signed (not a Developer ID), macOS will show a Gatekeeper warning on first launch. Users right-click the app → **Open** → **Open** to bypass it once. After that, including the Bluetooth permission prompt, the app opens normally forever.
+
+## License
+
+Business Source License 1.1 — free for personal, non-commercial use. Commercial or corporate use requires a paid license from the copyright holder. Each release automatically converts to GPL-3.0-or-later four years after it's published. See [LICENSE](LICENSE) for the full terms.
+
+## Disclaimer
+
+Pod Battery is an independent, unofficial project. It is not affiliated with, endorsed by, or sponsored by Apple Inc. AirPods, AirPods Pro, AirPods Max, and the AirPods logo are trademarks of Apple Inc.; they're referenced here only to describe hardware compatibility.
+
+Battery percentages and drain-rate figures are read from macOS system APIs and are estimates — they may not exactly match the numbers macOS or your AirPods report elsewhere, and shouldn't be relied on for warranty claims or safety-critical decisions.
+
+This software is provided "as is," without warranty of any kind, to the extent permitted under the license terms in [LICENSE](LICENSE). The author is not liable for any damages or data loss arising from its use.

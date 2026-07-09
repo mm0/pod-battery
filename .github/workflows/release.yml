@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Import signing certificate
+        env:
+          CERT_P12:       ${{ secrets.SIGNING_CERT_P12 }}
+          CERT_PASSWORD:  ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          echo "$CERT_P12" | base64 --decode > cert.p12
+          security create-keychain -p "" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain  -p "" build.keychain
+          security import cert.p12 \
+            -k build.keychain \
+            -P "$CERT_PASSWORD" \
+            -T /usr/bin/codesign
+          security set-key-partition-list \
+            -S apple-tool:,apple: -s -k "" build.keychain
+          rm cert.p12
+
+      - name: Build
+        run: |
+          xcodebuild \
+            -project PodBattery.xcodeproj \
+            -scheme PodBattery \
+            -configuration Release \
+            -derivedDataPath build \
+            clean build \
+            2>&1 | grep -E "error:|BUILD SUCCEEDED|BUILD FAILED"
+
+      - name: Sign
+        run: |
+          codesign --deep --force --options runtime \
+            --sign "Pod Battery Developer" \
+            build/Build/Products/Release/PodBattery.app
+          codesign --verify --deep --strict \
+            build/Build/Products/Release/PodBattery.app
+
+      - name: Package
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy \
+            -c "Print CFBundleShortVersionString" \
+            PodBattery/Info.plist)
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/Build/Products/Release/PodBattery.app \
+            "PodBattery-v${VERSION}.zip"
+          echo "ARTIFACT=PodBattery-v${VERSION}.zip" >> "$GITHUB_ENV"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ARTIFACT }}
+          generate_release_notes: true
