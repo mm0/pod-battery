@@ -4,6 +4,7 @@ import SwiftData
 struct DeviceListView: View {
 
     @EnvironmentObject var monitor: AirPodMonitor
+    @EnvironmentObject var sessionVM: SessionViewModel
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \AirPodDevice.firstSeen) private var devices: [AirPodDevice]
     @Binding var selectedDevices: Set<AirPodDevice>
@@ -75,6 +76,7 @@ struct DeviceListView: View {
 
     private func delete(_ device: AirPodDevice) {
         selectedDevices.remove(device)
+        sessionVM.unregister(address: device.bluetoothAddress)
         modelContext.delete(device)
         try? modelContext.save()
     }

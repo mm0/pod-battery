@@ -12,6 +12,12 @@ final class AirPodDevice {
     var firmwareVersion: String?
     var productID: String?
 
+    /// User-editable reference point for the drain-rate trend chart — Apple's stated
+    /// listening time in hours for this pair when new. Pre-filled with a rough guess by
+    /// generation, but left editable since Apple's published figures depend on test
+    /// conditions (volume, ANC state) that won't exactly match the user's own setup.
+    var statedListeningHours: Double?
+
     @Relationship(deleteRule: .cascade)
     var sessions: [BatterySession]
 

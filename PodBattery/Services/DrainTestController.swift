@@ -27,6 +27,8 @@ final class DrainTestController: ObservableObject {
     private var elapsedTimer: Timer?
     private var startDate: Date?
     private var onComplete: ((Date) -> Void)?
+    private var consecutiveDisconnects = 0
+    private static let disconnectThreshold = 2  // require 2 consecutive misses (~20s) to rule out a transient monitor glitch
 
     init() {}
 
@@ -36,6 +38,7 @@ final class DrainTestController: ObservableObject {
         snapshots = []
         elapsedSeconds = 0
         startDate = Date()
+        consecutiveDisconnects = 0
         self.onComplete = onComplete
 
         tonePlayer.volume = toneVolume
@@ -84,7 +87,9 @@ final class DrainTestController: ObservableObject {
             disconnected = monitor?.connectedDevices.isEmpty == true
         }
 
-        if podsDead || disconnected {
+        consecutiveDisconnects = disconnected ? consecutiveDisconnects + 1 : 0
+
+        if podsDead || consecutiveDisconnects >= Self.disconnectThreshold {
             finish(endDate: Date())
         }
     }

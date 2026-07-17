@@ -33,6 +33,7 @@ struct ContentView: View {
             }
         }
         .onAppear {
+            migrateAddressFormatIfNeeded()
             monitor.startMonitoring()
             cleanupOrphanedSessions()
         }
@@ -99,6 +100,26 @@ struct ContentView: View {
 // MARK: - ContentView helpers
 
 extension ContentView {
+    /// Older versions stored `bluetoothAddress` exactly as `system_profiler` reported it,
+    /// which isn't guaranteed to always use the same case/separator. Freshly-detected
+    /// addresses are now normalized to `AA:BB:CC:DD:EE:FF` before lookup, so any device
+    /// saved under the old raw format needs a one-time update or it'll never match again —
+    /// which is exactly what caused an already-known pair to keep triggering "New AirPods
+    /// Detected" on reconnect.
+    private func migrateAddressFormatIfNeeded() {
+        let descriptor = FetchDescriptor<AirPodDevice>()
+        guard let all = try? modelContext.fetch(descriptor) else { return }
+        var dirty = false
+        for device in all {
+            let normalized = normalizeBluetoothAddress(device.bluetoothAddress)
+            if normalized != device.bluetoothAddress {
+                device.bluetoothAddress = normalized
+                dirty = true
+            }
+        }
+        if dirty { try? modelContext.save() }
+    }
+
     private func cleanupOrphanedSessions() {
         let descriptor = FetchDescriptor<BatterySession>()
         guard let all = try? modelContext.fetch(descriptor) else { return }
@@ -124,6 +145,7 @@ struct LabelNewDeviceSheet: View {
     let onCancel: () -> Void
 
     @State private var label: String = ""
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         VStack(spacing: 20) {
@@ -141,6 +163,8 @@ struct LabelNewDeviceSheet: View {
             TextField("Label (e.g. Old Pair, Work AirPods)", text: $label)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 300)
+                .focused($isFocused)
+                .onSubmit { onSave(label.isEmpty ? suggestedName : label) }
 
             HStack(spacing: 12) {
                 Button("Cancel", action: onCancel)
@@ -155,6 +179,9 @@ struct LabelNewDeviceSheet: View {
         }
         .padding(32)
         .frame(width: 400)
-        .onAppear { label = suggestedName }
+        .onAppear {
+            label = suggestedName
+            isFocused = true
+        }
     }
 }

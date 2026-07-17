@@ -1,10 +1,21 @@
 import SwiftUI
+import SwiftData
 import Charts
 
 struct StatsView: View {
 
     @EnvironmentObject var sessionVM: SessionViewModel
+    @Environment(\.modelContext) private var modelContext
     let device: AirPodDevice
+
+    @State private var statedHoursText: String = ""
+
+    /// Apple's stated listening time converted to a %/hr rate, for the trend chart's
+    /// reference line. `nil` when the user hasn't set (or has cleared) a value.
+    private var specRatePerHour: Double? {
+        guard let hours = device.statedListeningHours, hours > 0 else { return nil }
+        return 100.0 / hours
+    }
 
     var leftStats: SessionViewModel.PodStats  { sessionVM.stats(for: device, pod: .left) }
     var rightStats: SessionViewModel.PodStats { sessionVM.stats(for: device, pod: .right) }
@@ -104,8 +115,13 @@ struct StatsView: View {
                                 subtitle: "Controlled tests — lower is better",
                                 points: drainTestRatePoints,
                                 bestLeft: leftStats.bestDrainRatePerHour,
-                                bestRight: rightStats.bestDrainRatePerHour
+                                bestRight: rightStats.bestDrainRatePerHour,
+                                specRate: specRatePerHour
                             )
+                        }
+                        specReferenceEditor
+                        if drainTestCount >= 4 {
+                            healthTrendSection
                         }
                     }
                     if chargeCycleCount > 0 {
@@ -119,7 +135,8 @@ struct StatsView: View {
                                 subtitle: "Real-world use — lower is better",
                                 points: passiveRatePoints,
                                 bestLeft: nil,
-                                bestRight: nil
+                                bestRight: nil,
+                                specRate: nil
                             )
                         }
                     }
@@ -132,7 +149,7 @@ struct StatsView: View {
     // MARK: - Health trend chart
 
     @ViewBuilder
-    private func trendSection(title: String, subtitle: String, points: [RatePoint], bestLeft: Double?, bestRight: Double?) -> some View {
+    private func trendSection(title: String, subtitle: String, points: [RatePoint], bestLeft: Double?, bestRight: Double?, specRate: Double?) -> some View {
         let visible: [RatePoint] = {
             guard let cutoff = trendWindow.cutoff() else { return points }
             return points.filter { $0.date >= cutoff }
@@ -179,6 +196,16 @@ struct StatsView: View {
                                     .foregroundStyle(.secondary)
                             }
                     }
+                    if let specRate {
+                        RuleMark(y: .value("Apple spec", specRate))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                            .foregroundStyle(.purple.opacity(0.5))
+                            .annotation(position: .bottom, alignment: .trailing) {
+                                Text("Apple spec (as-new estimate)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.purple)
+                            }
+                    }
                 }
                 .chartForegroundStyleScale(["Left": Color.blue, "Right": Color.green])
                 .chartXAxis {
@@ -218,6 +245,93 @@ struct StatsView: View {
         }
     }
 
+    // MARK: - Apple spec reference (configurable)
+
+    private var specReferenceEditor: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "ruler")
+                .foregroundStyle(.purple)
+                .font(.caption)
+            Text("Apple spec reference:")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            TextField("hours", text: $statedHoursText)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 50)
+                .onSubmit { saveStatedHours() }
+            Text("h listening time")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if device.statedListeningHours != nil {
+                Button("Clear") {
+                    statedHoursText = ""
+                    saveStatedHours()
+                }
+                .buttonStyle(.plain)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .onAppear {
+            // Auto-fill with a best-guess default (by generation) the first time this
+            // device is viewed, so the reference line appears without requiring the user
+            // to type anything — but it stays fully editable/clearable afterward.
+            if device.statedListeningHours == nil {
+                device.statedListeningHours = defaultStatedListeningHours(forGeneration: device.generation)
+                try? modelContext.save()
+            }
+            if statedHoursText.isEmpty, let hours = device.statedListeningHours {
+                statedHoursText = String(format: hours.truncatingRemainder(dividingBy: 1) == 0 ? "%.0f" : "%.1f", hours)
+            }
+        }
+    }
+
+    private func saveStatedHours() {
+        let trimmed = statedHoursText.trimmingCharacters(in: .whitespaces)
+        device.statedListeningHours = Double(trimmed).flatMap { $0 > 0 ? $0 : nil }
+        try? modelContext.save()
+    }
+
+    // MARK: - Battery health trend (early tests vs. recent tests)
+
+    struct DrainTrend {
+        let percentChange: Double  // positive = drain rate increased (worse)
+    }
+
+    /// Compares the average drain rate of your earliest drain tests to your most recent
+    /// ones, so degradation shows up as one headline number instead of requiring you to
+    /// read the trend chart's slope yourself.
+    private func drainTrend(for pod: BatterySession.Pod) -> DrainTrend? {
+        let rates = device.sessions
+            .filter { $0.type == .drainTest && $0.endDate != nil }
+            .sorted { $0.startDate < $1.startDate }
+            .compactMap { $0.drainRate(for: pod) }
+        guard rates.count >= 4 else { return nil }
+
+        let windowSize = max(2, rates.count / 3)
+        let baselineAvg = rates.prefix(windowSize).reduce(0, +) / Double(windowSize)
+        let recentAvg = rates.suffix(windowSize).reduce(0, +) / Double(windowSize)
+        guard baselineAvg > 0 else { return nil }
+
+        return DrainTrend(percentChange: (recentAvg - baselineAvg) / baselineAvg * 100)
+    }
+
+    private var healthTrendSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Battery Health Trend")
+                .font(.headline)
+            Text("Your earliest drain tests vs. your most recent ones")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 16) {
+                HealthTrendCard(podName: "Left",  trend: drainTrend(for: .left))
+                HealthTrendCard(podName: "Right", trend: drainTrend(for: .right))
+            }
+        }
+    }
+
     private var drainRateSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Drain Rate (drain tests only)")
@@ -234,10 +348,10 @@ struct StatsView: View {
 
     private var chargeSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Charge Performance — \(chargeCycleCount) \(chargeCycleCount == 1 ? "cycle" : "cycles") recorded")
+            Text("Charge Performance — \(chargeCycleCount) \(chargeCycleCount == 1 ? "event" : "events") recorded")
                 .font(.headline)
 
-            Text("Full cycles (in case ≤20% → out of case ≥85%)")
+            Text("Full cycles (≤20% → ≥85%) shown per pod below — partial top-ups count as events but not full cycles")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -356,6 +470,9 @@ struct ChargeTimeCard: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
+                Text("\(stats.cycleCount) full \(stats.cycleCount == 1 ? "cycle" : "cycles")")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             } else {
                 Text("–")
                     .font(.title3)
@@ -381,6 +498,39 @@ struct ChargeTimeCard: View {
         let h = Int(m) / 60
         let min = Int(m) % 60
         return h > 0 ? "\(h)h \(min)m" : "\(min)m"
+    }
+}
+
+struct HealthTrendCard: View {
+    let podName: String
+    let trend: StatsView.DrainTrend?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(podName)
+                .font(.caption.bold())
+
+            if let trend {
+                let worse = trend.percentChange > 0.5
+                let better = trend.percentChange < -0.5
+                Text(String(format: "%@%.0f%%", trend.percentChange >= 0 ? "+" : "", trend.percentChange))
+                    .font(.title3.bold())
+                    .foregroundStyle(worse ? (trend.percentChange >= 15 ? .red : .orange) : (better ? .green : .secondary))
+                Text(worse ? "faster drain vs. early tests" : (better ? "improved vs. early tests" : "steady"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("–")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                Text("not enough data")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.regularMaterial))
     }
 }
 

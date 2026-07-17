@@ -198,6 +198,34 @@ struct LiveView: View {
                     .frame(width: 36, alignment: .trailing)
             }
 
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Before you start, turn off in Settings/Control Center:", systemImage: "checklist")
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                ForEach([
+                    "Noise Control (Active Noise Cancellation / Transparency)",
+                    "Auto Ear Detection (pauses audio when a pod is removed)",
+                    "Personalized Volume",
+                    "Conversation Awareness",
+                    "Adaptive Audio",
+                ], id: \.self) { item in
+                    HStack(alignment: .top, spacing: 6) {
+                        Text("•").foregroundStyle(.secondary)
+                        Text(item)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Text("Each of these can change power draw or pause playback mid-test, skewing your results.")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 10).fill(.orange.opacity(0.08)))
+
             Button("Begin Test") {
                 showingDrainSetup = false
                 startDrainTest()
@@ -213,6 +241,16 @@ struct LiveView: View {
 
     private var inlineRunningView: some View {
         VStack(spacing: 14) {
+            if let warning = drainController.routingWarning {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.yellow)
+                    Text(warning)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             // Status bar
             HStack {
                 Image(systemName: "waveform")

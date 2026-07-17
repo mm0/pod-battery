@@ -2,6 +2,9 @@ import Foundation
 import CoreAudio
 import Combine
 import IOBluetooth
+import os.log
+
+private let logger = Logger(subsystem: "com.mapple.podbattery", category: "AirPodMonitor")
 
 struct BatteryLevels: Equatable {
     var left: Int?
@@ -47,6 +50,26 @@ func airPodsGeneration(fromProductID productID: String) -> String? {
     }
 }
 
+/// Rough, low-confidence starting points for Apple's stated listening time (hours) by
+/// generation — only meant to pre-fill the editable reference field in Stats, since
+/// Apple's own published figures depend on test conditions (volume, ANC state) that
+/// won't exactly match a given user's setup. Always editable/overridable per device.
+func defaultStatedListeningHours(forGeneration generation: String?) -> Double? {
+    guard let generation else { return nil }
+    switch generation {
+    case "AirPods (1st gen)":     return 5
+    case "AirPods (2nd gen)":     return 5
+    case "AirPods (3rd gen)":     return 6
+    case "AirPods 4":             return 5
+    case "AirPods 4 ANC":         return 5.5
+    case "AirPods Pro (1st gen)": return 4.5
+    case "AirPods Pro (2nd gen)": return 6
+    case "AirPods Max":           return 20
+    case "AirPods Max (2nd gen)": return 20
+    default:                      return nil
+    }
+}
+
 @MainActor
 final class AirPodMonitor: ObservableObject {
 
@@ -64,6 +87,8 @@ final class AirPodMonitor: ObservableObject {
     @Published private(set) var quickConnectedAddresses: Set<String> = []
 
     private var pollTimer: Timer?
+    private var isRefreshing = false
+    private var pendingAudioRefreshTask: Task<Void, Never>?
     private var audioDeviceListenerAdded = false
     private var audioPropertyAddress = AudioObjectPropertyAddress(
         mSelector: kAudioHardwarePropertyDevices,
@@ -98,16 +123,36 @@ final class AirPodMonitor: ObservableObject {
         isMonitoring = false
         pollTimer?.invalidate()
         pollTimer = nil
+        pendingAudioRefreshTask?.cancel()
+        pendingAudioRefreshTask = nil
         removeAudioDeviceListener()
     }
 
+    /// Debounces bursts of CoreAudio device-list-changed notifications (e.g. from
+    /// connecting a second AirPods pair) into a single refresh, instead of firing one
+    /// independently-timed refresh per notification. Overlapping refreshes can complete
+    /// out of order and make `connectedDevices` flicker, which cascades into spurious
+    /// "newly connected" events downstream (duplicate naming prompts, premature drain-test
+    /// disconnect detection, etc).
+    private func scheduleDebouncedRefresh() {
+        pendingAudioRefreshTask?.cancel()
+        pendingAudioRefreshTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.refreshNow()
+        }
+    }
+
     func refreshNow() {
+        guard !isRefreshing else { return }
+        isRefreshing = true
         Task {
             let result = await Self.detectAllConnectedAirPods()
             await MainActor.run {
                 self.updateChargingState(from: self.connectedDevices, to: result)
                 self.connectedDevices = result
                 self.hasCompletedFirstPoll = true
+                self.isRefreshing = false
             }
         }
     }
@@ -176,13 +221,15 @@ final class AirPodMonitor: ObservableObject {
                 for (name, propsAny) in entry {
                     guard name.localizedCaseInsensitiveContains("AirPods"),
                           let props = propsAny as? [String: Any],
-                          let address = props["device_address"] as? String else { continue }
+                          let rawAddress = props["device_address"] as? String else { continue }
+                    let address = normalizeBluetoothAddress(rawAddress)
 
                     // Skip BLE-only companion entries — they lack a product ID and per-pod
                     // battery keys, showing up as a duplicate address for the same physical pair.
                     let hasProductID  = props["device_productID"] is String
                     let hasPodBattery = props["device_batteryLevelLeft"] != nil
                                      || props["device_batteryLevelRight"] != nil
+                    logger.notice("system_profiler entry: name='\(name)' rawAddress=\(rawAddress) normalized=\(address) hasProductID=\(hasProductID) hasPodBattery=\(hasPodBattery)")
                     guard hasProductID || hasPodBattery else { continue }
 
                     let battery = BatteryLevels(
@@ -225,8 +272,7 @@ final class AirPodMonitor: ObservableObject {
                 guard let ctx = context else { return noErr }
                 let monitor = Unmanaged<AirPodMonitor>.fromOpaque(ctx).takeUnretainedValue()
                 Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 2_000_000_000)
-                    monitor.refreshNow()
+                    monitor.scheduleDebouncedRefresh()
                 }
                 return noErr
             },

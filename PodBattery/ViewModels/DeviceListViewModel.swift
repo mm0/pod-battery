@@ -1,6 +1,9 @@
 import Foundation
 import SwiftData
 import Combine
+import os.log
+
+private let logger = Logger(subsystem: "com.mapple.podbattery", category: "DeviceListViewModel")
 
 @MainActor
 final class DeviceListViewModel: ObservableObject {
@@ -21,6 +24,10 @@ final class DeviceListViewModel: ObservableObject {
             predicate: #Predicate { $0.bluetoothAddress == address }
         )
         let existing = try? context.fetch(descriptor)
+
+        let allKnown = (try? context.fetch(FetchDescriptor<AirPodDevice>()))?.map(\.bluetoothAddress) ?? []
+        logger.notice("handleConnectedDevice: incoming name='\(discovered.name)' address=\(address) — known addresses=\(allKnown) match=\(existing?.first != nil)")
+
         if let device = existing?.first {
             device.lastConnected = Date()
             if let gen = discovered.generation { device.generation = gen }

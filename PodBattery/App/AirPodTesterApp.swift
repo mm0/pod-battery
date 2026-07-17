@@ -34,6 +34,9 @@ struct AirPodTesterApp: App {
         }
         .modelContainer(sharedModelContainer)
         .commands {
+            // This is a single-window utility app — no reason to let SwiftUI's
+            // default "New Window" (⌘N) command spawn a second one.
+            CommandGroup(replacing: .newItem) {}
             AppCommands(monitor: monitor)
         }
 

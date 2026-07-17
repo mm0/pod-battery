@@ -54,6 +54,19 @@ final class SessionViewModel: ObservableObject {
         states[address]?.isPassiveSessionRunning ?? false
     }
 
+    /// Stops tracking a device entirely — must be called before its `AirPodDevice` is
+    /// deleted from the model context. Without this, a still-scheduled snapshot timer
+    /// would keep trying to save against a session/device that no longer exists, which
+    /// SwiftData/CoreData surfaces as an uncatchable fault-resolution exception (a hard
+    /// crash, not a normal Swift error `try?` can catch).
+    func unregister(address: String) {
+        guard let state = states[address] else { return }
+        state.snapshotTimer?.invalidate()
+        state.snapshotTimer = nil
+        states.removeValue(forKey: address)
+        revision += 1
+    }
+
     // MARK: - Charge inference (call on reconnect, before startPassiveSession)
 
     /// When a device reconnects with higher battery than at disconnect, we infer a charge
