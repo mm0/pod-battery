@@ -39,7 +39,11 @@ AirPods batteries wear out, but macOS only shows you a single percentage right n
 
 You only need to do this once per downloaded version. Prefer the terminal? `xattr -dr com.apple.quarantine /Applications/PodBattery.app` does the same thing.
 
-On first launch macOS also asks for Bluetooth access. Allow it, or Pod Battery can't see your AirPods.
+4. On first launch macOS also asks for Bluetooth access. Click **Allow**, or Pod Battery can't see your AirPods.
+
+![Bluetooth permission prompt for PodBattery.app](docs/screenshots/bluetooth-permission.png)
+
+If you clicked Don't Allow by mistake, turn it back on under **System Settings → Privacy & Security → Bluetooth**.
 
 ## Building from source
 
