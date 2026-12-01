@@ -16,6 +16,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Verify tag matches app version
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" PodBattery/Info.plist)
+          if [ "v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match CFBundleShortVersionString v${VERSION} in PodBattery/Info.plist"
+            exit 1
+          fi
+
       - name: Import signing certificate
         env:
           CERT_P12:       ${{ secrets.SIGNING_CERT_P12 }}
