@@ -17,7 +17,17 @@ struct AirPodTesterApp: App {
 
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([AirPodDevice.self, BatterySession.self, BatterySnapshot.self, FirmwareHistoryEntry.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+
+        // Without an explicit URL, SwiftData falls back to a generic, unnamespaced
+        // `default.store` directly under Application Support — shared by any other
+        // non-sandboxed app that also doesn't specify a path. Pin it to a dedicated
+        // location so it can't collide with (or be confused for) anything else.
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let storeDirectory = appSupport.appendingPathComponent("Pod Battery", isDirectory: true)
+        try? FileManager.default.createDirectory(at: storeDirectory, withIntermediateDirectories: true)
+        let storeURL = storeDirectory.appendingPathComponent("PodBattery.store")
+
+        let config = ModelConfiguration(schema: schema, url: storeURL)
         do {
             return try ModelContainer(for: schema, configurations: [config])
         } catch {

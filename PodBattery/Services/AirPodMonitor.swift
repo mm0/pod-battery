@@ -229,7 +229,7 @@ final class AirPodMonitor: ObservableObject {
                     let hasProductID  = props["device_productID"] is String
                     let hasPodBattery = props["device_batteryLevelLeft"] != nil
                                      || props["device_batteryLevelRight"] != nil
-                    logger.notice("system_profiler entry: name='\(name)' rawAddress=\(rawAddress) normalized=\(address) hasProductID=\(hasProductID) hasPodBattery=\(hasPodBattery)")
+                    logger.notice("system_profiler entry: name='\(name, privacy: .public)' rawAddress=\(rawAddress, privacy: .public) normalized=\(address, privacy: .public) hasProductID=\(hasProductID, privacy: .public) hasPodBattery=\(hasPodBattery, privacy: .public)")
                     guard hasProductID || hasPodBattery else { continue }
 
                     let battery = BatteryLevels(
@@ -252,8 +252,50 @@ final class AirPodMonitor: ObservableObject {
                     ))
                 }
             }
-            return results
+            return mergeDuplicatePairs(results)
         }.value
+    }
+
+    /// AirPods frequently register as more than one Bluetooth entry at once — e.g. an A2DP
+    /// stereo-audio profile and a Hands-Free profile — each with a *different* address, in the
+    /// same `system_profiler` poll. Left unmerged, that surfaces as the same physical pair
+    /// appearing twice with different addresses, which downstream caused an already-known pair
+    /// to show as "Connected" (matched the old address) while simultaneously triggering a
+    /// "New AirPods Detected" prompt (the other address looked unrecognized). Collapse entries
+    /// that share a name into a single result, preferring whichever entry actually carries
+    /// per-pod battery data.
+    ///
+    /// Grouping by name alone (not product ID) is deliberate: one of the duplicate profile
+    /// entries frequently omits the product ID, which previously gave the two entries
+    /// different dictionary keys and defeated the merge entirely.
+    private static nonisolated func mergeDuplicatePairs(_ devices: [DiscoveredDevice]) -> [DiscoveredDevice] {
+        var order: [String] = []
+        var merged: [String: DiscoveredDevice] = [:]
+        for device in devices {
+            let key = device.name.lowercased()
+            if let existing = merged[key] {
+                let existingIsRicher = existing.batteryLevels.left != nil || existing.batteryLevels.right != nil
+                let newIsRicher = device.batteryLevels.left != nil || device.batteryLevels.right != nil
+                // Whichever entry has actual per-pod battery data wins as the base (its
+                // address is the one we keep), but always backfill any gaps — product ID,
+                // firmware, battery fields — from the other entry rather than only doing so
+                // when richness happens to be equal. Otherwise a product ID present solely on
+                // the *losing* entry would silently get dropped.
+                var winner = newIsRicher && !existingIsRicher ? device : existing
+                let loser  = winner.bluetoothAddress == existing.bluetoothAddress ? device : existing
+                winner.batteryLevels.left = winner.batteryLevels.left ?? loser.batteryLevels.left
+                winner.batteryLevels.right = winner.batteryLevels.right ?? loser.batteryLevels.right
+                winner.batteryLevels.casePct = winner.batteryLevels.casePct ?? loser.batteryLevels.casePct
+                winner.firmwareVersion = winner.firmwareVersion ?? loser.firmwareVersion
+                winner.productID = winner.productID ?? loser.productID
+                winner.generation = winner.generation ?? loser.generation
+                merged[key] = winner
+            } else {
+                merged[key] = device
+                order.append(key)
+            }
+        }
+        return order.compactMap { merged[$0] }
     }
 
     private static nonisolated func parsePct(_ s: String?) -> Int? {

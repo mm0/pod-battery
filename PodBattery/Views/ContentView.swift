@@ -33,6 +33,7 @@ struct ContentView: View {
             }
         }
         .onAppear {
+            mergeDuplicateDevicesIfNeeded()
             migrateAddressFormatIfNeeded()
             monitor.startMonitoring()
             cleanupOrphanedSessions()
@@ -114,6 +115,53 @@ extension ContentView {
             let normalized = normalizeBluetoothAddress(device.bluetoothAddress)
             if normalized != device.bluetoothAddress {
                 device.bluetoothAddress = normalized
+                dirty = true
+            }
+        }
+        if dirty { try? modelContext.save() }
+    }
+
+    /// One-time cleanup for pairs that were split into multiple sidebar entries by the
+    /// address-instability bug (same physical pair reporting under several different
+    /// Bluetooth addresses over time, before the same-poll merge and match-fallback fixes
+    /// existed). Groups devices by their user-assigned label — since a label is meant to
+    /// identify one physical pair — and where more than one device shares a label, folds
+    /// all of them into a single surviving record. No sessions, snapshots, or firmware
+    /// history are deleted: they're reparented onto the survivor, and only the now-empty
+    /// duplicate device shells are removed. Idempotent — once merged, there's nothing left
+    /// to merge on subsequent launches.
+    private func mergeDuplicateDevicesIfNeeded() {
+        let descriptor = FetchDescriptor<AirPodDevice>()
+        guard let all = try? modelContext.fetch(descriptor) else { return }
+        let groups = Dictionary(grouping: all, by: \.userLabel)
+        var dirty = false
+
+        for (_, group) in groups where group.count > 1 {
+            // Prefer the device that has a product ID (richest metadata), then the one with
+            // the most recorded sessions, then the most recently connected.
+            guard let primary = group.max(by: { a, b in
+                let aScore = (a.productID != nil ? 1 : 0)
+                let bScore = (b.productID != nil ? 1 : 0)
+                if aScore != bScore { return aScore < bScore }
+                if a.sessions.count != b.sessions.count { return a.sessions.count < b.sessions.count }
+                return (a.lastConnected ?? .distantPast) < (b.lastConnected ?? .distantPast)
+            }) else { continue }
+
+            for device in group where device !== primary {
+                for session in device.sessions {
+                    session.device = primary
+                }
+                for entry in device.firmwareHistory {
+                    entry.device = primary
+                }
+                if primary.productID == nil { primary.productID = device.productID }
+                if primary.generation == nil { primary.generation = device.generation }
+                if primary.firmwareVersion == nil { primary.firmwareVersion = device.firmwareVersion }
+                if let last = device.lastConnected, (primary.lastConnected ?? .distantPast) < last {
+                    primary.lastConnected = last
+                }
+                if device.firstSeen < primary.firstSeen { primary.firstSeen = device.firstSeen }
+                modelContext.delete(device)
                 dirty = true
             }
         }
