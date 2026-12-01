@@ -239,8 +239,11 @@ final class AirPodMonitor: ObservableObject {
                     )
                     let productID  = props["device_productID"] as? String
                     let generation = productID.flatMap { airPodsGeneration(fromProductID: $0) }
-                    let firmware   = props["device_fw_version"] as? String
-                                  ?? props["device_firmwareVersion"] as? String
+                    // Prefer `device_firmwareVersion` (the pods' own version, e.g. "9B47"). Reading
+                    // `device_fw_version` first picked up a different, dotted value ("0.10.81")
+                    // right after each connect, which then flipped back and polluted the history.
+                    let firmware   = props["device_firmwareVersion"] as? String
+                                  ?? props["device_fw_version"] as? String
 
                     results.append(DiscoveredDevice(
                         bluetoothAddress: address,
