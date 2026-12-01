@@ -31,19 +31,33 @@ AirPods batteries wear out, but macOS only shows you a single percentage right n
 
 ## Installing
 
-1. Download the latest `PodBattery-v*.zip` from the [Releases](https://github.com/mm0/pod-battery/releases) page, unzip it, and drag **PodBattery.app** into `/Applications`.
-2. Open it. Because the app is self-signed rather than notarized by Apple, macOS blocks it the first time. Click **Done** (not "Move to Trash").
-3. Open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to the "PodBattery.app was blocked" message. Authenticate, then click **Open**.
+Download the latest `PodBattery-v*.zip` from the [Releases](https://github.com/mm0/pod-battery/releases) page, unzip it, and drag **PodBattery.app** into `/Applications`.
 
-![Privacy & Security settings showing the Open Anyway button for PodBattery.app](docs/screenshots/open-anyway.png)
+### First launch
 
-You only need to do this once per downloaded version. Prefer the terminal? `xattr -dr com.apple.quarantine /Applications/PodBattery.app` does the same thing.
+macOS asks for two approvals the first time you open the app.
 
-4. On first launch macOS also asks for Bluetooth access. Click **Allow**, or Pod Battery can't see your AirPods.
+1. **Gatekeeper.** Because the app is self-signed rather than notarized by Apple, macOS blocks it. Click **Done** (not "Move to Trash"), then open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to the "PodBattery.app was blocked" message. Authenticate, then click **Open**.
 
-![Bluetooth permission prompt for PodBattery.app](docs/screenshots/bluetooth-permission.png)
+   ![Privacy & Security settings showing the Open Anyway button for PodBattery.app](docs/screenshots/open-anyway.png)
 
-If you clicked Don't Allow by mistake, turn it back on under **System Settings → Privacy & Security → Bluetooth**.
+   You only need to do this once per downloaded version. Prefer the terminal? `xattr -dr com.apple.quarantine /Applications/PodBattery.app` does the same thing.
+
+2. **Bluetooth.** Click **Allow**, or Pod Battery can't see your AirPods.
+
+   ![Bluetooth permission prompt for PodBattery.app](docs/screenshots/bluetooth-permission.png)
+
+   If you clicked Don't Allow by mistake, turn it back on under **System Settings → Privacy & Security → Bluetooth**.
+
+### Advanced: Homebrew
+
+If you manage apps with Homebrew, you can install from a cask instead of downloading the zip:
+
+```bash
+brew install --cask mm0/tap/pod-battery
+```
+
+The first-launch approvals above still apply. Update with `brew upgrade --cask pod-battery`. `brew uninstall --cask pod-battery` removes the app but keeps your battery history (stored in `~/Library/Application Support/Pod Battery`). If you already installed the app by hand, quit it and add `--force` to replace it with the Homebrew-managed copy.
 
 ## Building from source
 
