@@ -2,6 +2,18 @@
 
 A macOS app that passively monitors AirPods battery health over time. Runs in the menu bar and silently records battery levels whenever your AirPods are connected, building up a picture of how drain rate and charge performance change across firmware updates and months of use.
 
+## What it does
+
+AirPods batteries wear out, but macOS only shows you a single percentage right now. Pod Battery quietly logs the left pod, right pod, and case every 30 seconds whenever your AirPods are connected, then turns that history into drain rates, charge times, and firmware comparisons. Use it to see how a pair is aging, compare multiple pairs side by side, or check whether a firmware update changed battery life.
+
+| Live | History | Stats |
+|------|---------|-------|
+| ![Live battery levels for each pod and the case, with a real-time chart](docs/screenshots/live.png) | ![Chronological list of passive sessions and charge cycles](docs/screenshots/history.png) | ![Charge performance, passive drain rate, and drain trend over time](docs/screenshots/stats.png) |
+
+| Drain test | Menu bar |
+|------------|----------|
+| ![Drain test setup with volume and pre-test checklist](docs/screenshots/drain.png) | ![Menu bar popover showing current battery levels](docs/screenshots/menu.png) |
+
 ## Features
 
 - **Passive monitoring** — records battery every 30 s automatically while connected; no setup needed
