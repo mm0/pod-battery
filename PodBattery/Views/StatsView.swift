@@ -148,6 +148,15 @@ struct StatsView: View {
 
     // MARK: - Health trend chart
 
+    /// Firmware updates (excluding the first-seen baseline) that fall inside the plotted range.
+    private func firmwareChanges(in points: [RatePoint]) -> [FirmwareHistoryEntry] {
+        guard let first = points.map(\.date).min(), let last = points.map(\.date).max() else { return [] }
+        return device.firmwareHistory
+            .sorted { $0.recordedAt < $1.recordedAt }
+            .dropFirst()
+            .filter { $0.recordedAt >= first && $0.recordedAt <= last }
+    }
+
     @ViewBuilder
     private func trendSection(title: String, subtitle: String, points: [RatePoint], bestLeft: Double?, bestRight: Double?, specRate: Double?) -> some View {
         let visible: [RatePoint] = {
@@ -179,6 +188,18 @@ struct StatsView: View {
                     .frame(maxWidth: .infinity, minHeight: 60, alignment: .center)
             } else {
                 Chart {
+                    // Vertical markers where the firmware changed, so drain shifts can be
+                    // compared against updates. The first entry is the baseline, not a change.
+                    ForEach(firmwareChanges(in: visible)) { entry in
+                        RuleMark(x: .value("Firmware", entry.recordedAt))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            .foregroundStyle(.orange.opacity(0.7))
+                            .annotation(position: .top, alignment: .leading, spacing: 2) {
+                                Text(entry.version)
+                                    .font(.caption2)
+                                    .foregroundStyle(.orange)
+                            }
+                    }
                     ForEach(visible) { pt in
                         LineMark(x: .value("Date", pt.date), y: .value("%/hr", pt.rate))
                             .foregroundStyle(by: .value("Pod", pt.pod))
