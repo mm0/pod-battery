@@ -9,6 +9,7 @@ struct DeviceDetailView: View {
     @State private var selectedTab = 0
     @StateObject private var drainController = DrainTestController()
     @State private var exportError: String?
+    @State private var showFirmwareHistory = false
 
     var isConnected: Bool {
         monitor.isConnected(device.bluetoothAddress)
@@ -34,30 +35,21 @@ struct DeviceDetailView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    if device.firmwareHistory.count > 1 {
-                        let sorted = device.firmwareHistory.sorted { $0.recordedAt > $1.recordedAt }
-                        DisclosureGroup {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(sorted) { entry in
-                                    HStack {
-                                        Text(entry.version)
-                                        Spacer()
-                                        Text(entry.recordedAt.formatted(date: .abbreviated, time: .omitted))
-                                    }
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                }
-                            }
-                            .padding(.top, 4)
-                        } label: {
-                            Text("Firmware \(sorted.first?.version ?? "") (\(device.firmwareHistory.count) versions)")
+                    if let fw = device.firmwareVersion {
+                        HStack(spacing: 6) {
+                            Text("Firmware \(fw)")
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
+                            if device.firmwareHistory.count > 1 {
+                                // History lives in a popover so a long list can never grow the header.
+                                Button("History") { showFirmwareHistory = true }
+                                    .buttonStyle(.link)
+                                    .font(.caption)
+                                    .popover(isPresented: $showFirmwareHistory, arrowEdge: .bottom) {
+                                        FirmwareHistoryList(entries: device.firmwareHistory)
+                                    }
+                            }
                         }
-                    } else if let fw = device.firmwareVersion {
-                        Text("Firmware \(fw)")
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
                     }
                     Text(isConnected ? "Connected" : "Not connected")
                         .font(.caption)
@@ -175,5 +167,36 @@ struct DeviceDetailView: View {
         if gen.contains("4")   { return "airpods.gen4" }
         if gen.contains("3")   { return "airpods.gen3" }
         return "airpods"
+    }
+}
+
+/// Scrollable, bounded list of recorded firmware versions, newest first.
+struct FirmwareHistoryList: View {
+    let entries: [FirmwareHistoryEntry]
+
+    private var sorted: [FirmwareHistoryEntry] {
+        entries.sorted { $0.recordedAt > $1.recordedAt }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Firmware History").font(.headline)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(sorted) { entry in
+                        HStack {
+                            Text(entry.version).monospaced()
+                            Spacer()
+                            Text(entry.recordedAt.formatted(date: .abbreviated, time: .omitted))
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.caption)
+                    }
+                }
+            }
+            .frame(maxHeight: 240)
+        }
+        .padding()
+        .frame(width: 260)
     }
 }

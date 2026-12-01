@@ -59,8 +59,9 @@ final class DeviceListViewModel: ObservableObject {
         device.lastConnected = Date()
         if let gen = discovered.generation { device.generation = gen }
         if let fw = discovered.firmwareVersion {
-            let lastRecorded = device.firmwareHistory.sorted { $0.recordedAt > $1.recordedAt }.first?.version
-            if lastRecorded != fw {
+            // Record a version only the first time it is seen. Comparing against just the most
+            // recent entry logged a new row every time two alternating readings flipped.
+            if !device.firmwareHistory.contains(where: { $0.version == fw }) {
                 let entry = FirmwareHistoryEntry(version: fw)
                 entry.device = device
                 device.firmwareHistory.append(entry)
