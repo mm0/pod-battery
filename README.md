@@ -2,6 +2,18 @@
 
 A macOS app that passively monitors AirPods battery health over time. Runs in the menu bar and silently records battery levels whenever your AirPods are connected, building up a picture of how drain rate and charge performance change across firmware updates and months of use.
 
+## What it does
+
+AirPods batteries wear out, but macOS only shows you a single percentage right now. Pod Battery quietly logs the left pod, right pod, and case every 30 seconds whenever your AirPods are connected, then turns that history into drain rates, charge times, and firmware comparisons. Use it to see how a pair is aging, compare multiple pairs side by side, or check whether a firmware update changed battery life.
+
+| Live | History | Stats |
+|------|---------|-------|
+| ![Live battery levels for each pod and the case, with a real-time chart](docs/screenshots/live.png) | ![Chronological list of passive sessions and charge cycles](docs/screenshots/history.png) | ![Charge performance, passive drain rate, and drain trend over time](docs/screenshots/stats.png) |
+
+| Drain test | Menu bar |
+|------------|----------|
+| ![Drain test setup with volume and pre-test checklist](docs/screenshots/drain.png) | ![Menu bar popover showing current battery levels](docs/screenshots/menu.png) |
+
 ## Features
 
 - **Passive monitoring** — records battery every 30 s automatically while connected; no setup needed
@@ -16,6 +28,18 @@ A macOS app that passively monitors AirPods battery health over time. Runs in th
 
 - macOS 14 (Sonoma) or later
 - AirPods paired via Bluetooth
+
+## Installing
+
+1. Download the latest `PodBattery-v*.zip` from the [Releases](https://github.com/mm0/pod-battery/releases) page, unzip it, and drag **PodBattery.app** into `/Applications`.
+2. Open it. Because the app is self-signed rather than notarized by Apple, macOS blocks it the first time. Click **Done** (not "Move to Trash").
+3. Open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to the "PodBattery.app was blocked" message. Authenticate, then click **Open**.
+
+![Privacy & Security settings showing the Open Anyway button for PodBattery.app](docs/screenshots/open-anyway.png)
+
+You only need to do this once per downloaded version. Prefer the terminal? `xattr -dr com.apple.quarantine /Applications/PodBattery.app` does the same thing.
+
+On first launch macOS also asks for Bluetooth access. Allow it, or Pod Battery can't see your AirPods.
 
 ## Building from source
 
@@ -75,7 +99,7 @@ The action builds on macOS 15, signs, zips, and attaches the artifact to a GitHu
 
 ### User installation note
 
-Because the certificate is self-signed (not a Developer ID), macOS will show a Gatekeeper warning on first launch. Users right-click the app → **Open** → **Open** to bypass it once. After that, including the Bluetooth permission prompt, the app opens normally forever.
+Because the certificate is self-signed (not a Developer ID), macOS shows a Gatekeeper warning on first launch. Users approve it once via **System Settings → Privacy & Security → Open Anyway**; see [Installing](#installing). The right-click → Open shortcut no longer works on macOS 15 and later.
 
 ## License
 
